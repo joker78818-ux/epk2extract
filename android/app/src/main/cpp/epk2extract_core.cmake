@@ -12,6 +12,12 @@
 
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
+# Mirror the desktop build (upstream CMakeLists.txt): the sources use
+# pre-C++17 idioms (e.g. `register` in jffs2extract.cpp) that newer
+# NDK default standards reject.
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_CXX_STANDARD 11)
+
 set(INC ${EPK_REPO_ROOT}/include)
 set(SRC ${EPK_REPO_ROOT}/src)
 set(COMPAT_INC ${EPK_COMPAT_DIR}/include)
