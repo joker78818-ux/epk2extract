@@ -4,9 +4,10 @@ import android.content.Context
 import java.io.File
 
 /**
- * Installs the bundled TV key database (assets/keys/*.pem plus
- * AES.key/MTK.key) into internal storage, where the native engine can
- * read it as plain files. Reinstalls when the app version changes.
+ * Installs the bundled TV key database (the .pem files plus
+ * AES.key/MTK.key from the keys assets folder) into internal
+ * storage, where the native engine can read it as plain files.
+ * Reinstalls when the app version changes.
  */
 object KeysInstaller {
 
