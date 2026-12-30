@@ -10,9 +10,11 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -63,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +99,27 @@ private fun formatSize(bytes: Long): String {
 
 private fun countFiles(dir: File): Int =
     if (dir.isDirectory) dir.walkTopDown().count { it.isFile } else 0
+
+/** One file found in the output folder, for the in-app browser. */
+private data class OutputEntry(
+    val relativePath: String,
+    val file: File,
+    val size: Long
+)
+
+/** Lists extracted files under [root] (capped, sorted by path). */
+private fun collectOutputEntries(root: File, cap: Int = 5000): List<OutputEntry> {
+    if (!root.isDirectory) return emptyList()
+    val result = mutableListOf<OutputEntry>()
+    val iterator = root.walkTopDown().iterator()
+    while (iterator.hasNext() && result.size < cap) {
+        val f = iterator.next()
+        if (f.isFile) {
+            result.add(OutputEntry(f.relativeTo(root).path, f, f.length()))
+        }
+    }
+    return result.sortedBy { it.relativePath }
+}
 
 private fun queryDisplayInfo(context: Context, uri: Uri): Pair<String, Long> {
     var name = "input.bin"
@@ -196,6 +222,26 @@ private fun Epk2ExtractApp(incomingUri: MutableState<Uri?>) {
     val logListState = rememberLazyListState()
     val outDir = remember { outputDir(context) }
 
+    // In-app output browser state.
+    var showBrowser by remember { mutableStateOf(false) }
+    var browserEntries by remember { mutableStateOf<List<OutputEntry>>(emptyList()) }
+    var browserLoading by remember { mutableStateOf(false) }
+    var selectedEntry by remember { mutableStateOf<OutputEntry?>(null) }
+
+    fun refreshBrowser() {
+        scope.launch {
+            browserLoading = true
+            browserEntries = withContext(Dispatchers.IO) { collectOutputEntries(outDir) }
+            browserLoading = false
+        }
+    }
+
+    LaunchedEffect(showBrowser) {
+        if (showBrowser) refreshBrowser()
+    }
+
+    BackHandler(enabled = showBrowser) { showBrowser = false }
+
     fun toast(message: String) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
@@ -234,6 +280,38 @@ private fun Epk2ExtractApp(incomingUri: MutableState<Uri?>) {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) pickInput(uri)
+    }
+
+    // Copies a browsed output file to a user-chosen destination (SAF).
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        val entry = selectedEntry
+        if (uri != null && entry != null) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            entry.file.inputStream().use { it.copyTo(out) }
+                        } ?: error("no output stream")
+                    }.isSuccess
+                }
+                toast(if (ok) "Exported ${entry.file.name}" else "Export failed")
+            }
+        }
+        selectedEntry = null
+    }
+
+    fun shareEntry(entry: OutputEntry) {
+        val uri = FileProvider.getUriForFile(
+            context, "org.openlgtv.epk2extract.fileprovider", entry.file
+        )
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share ${entry.file.name}"))
     }
 
     // "Open with" VIEW intents and key-database installation.
@@ -303,6 +381,16 @@ private fun Epk2ExtractApp(incomingUri: MutableState<Uri?>) {
             )
         }
     ) { padding ->
+        if (showBrowser) {
+            BrowserContent(
+                padding = padding,
+                entries = browserEntries,
+                loading = browserLoading,
+                onBack = { showBrowser = false },
+                onRefresh = { refreshBrowser() },
+                onEntryClick = { selectedEntry = it }
+            )
+        } else {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -431,6 +519,10 @@ private fun Epk2ExtractApp(incomingUri: MutableState<Uri?>) {
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = { showBrowser = true },
+                            enabled = !isRunning
+                        ) { Text("Browse extracted files") }
                         TextButton(
                             onClick = {
                                 if (isRunning) return@TextButton
@@ -630,6 +722,116 @@ private fun Epk2ExtractApp(incomingUri: MutableState<Uri?>) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+        }
+
+        selectedEntry?.let { entry ->
+            AlertDialog(
+                onDismissRequest = { selectedEntry = null },
+                title = {
+                    Text(
+                        entry.file.name,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                text = {
+                    Text("${entry.relativePath}\n${formatSize(entry.size)}")
+                },
+                confirmButton = {
+                    TextButton(onClick = { exportLauncher.launch(entry.file.name) }) {
+                        Text("Export")
+                    }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(
+                            onClick = {
+                                shareEntry(entry)
+                                selectedEntry = null
+                            }
+                        ) { Text("Share") }
+                        TextButton(onClick = { selectedEntry = null }) { Text("Close") }
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrowserContent(
+    padding: PaddingValues,
+    entries: List<OutputEntry>,
+    loading: Boolean,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onEntryClick: (OutputEntry) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack) { Text("Back") }
+            Text("Extracted files", style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = onRefresh, enabled = !loading) { Text("Refresh") }
+        }
+        if (loading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(
+                "Scanning output folder…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else if (entries.isEmpty()) {
+            Text(
+                "No extracted files yet. Run an extraction first — files will appear here.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Text(
+                "${entries.size} file(s) — tap one to export or share it.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(entries.size) { index ->
+                    val entry = entries[index]
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onEntryClick(entry) }
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(
+                                entry.relativePath,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                formatSize(entry.size),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }

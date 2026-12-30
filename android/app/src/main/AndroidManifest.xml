@@ -37,5 +37,16 @@
                 <data android:pathPattern=".*\\.sym" />
             </intent-filter>
         </activity>
+
+        <!-- Lets the output browser share extracted files. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="org.openlgtv.epk2extract.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

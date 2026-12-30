@@ -26,6 +26,11 @@ engine's log live while it works.
   `-S` signature-only mode, `-n` don't auto-unsquash SquashFS.
 - **Live log console** with copy-to-clipboard, cancellation, and a
   result banner (success / failure / cancelled / crash-contained).
+- **Extracted-files browser**: browse everything under the output
+  folder inside the app and export/share individual files via the
+  system picker — no dependence on external file managers being
+  able to list the app's `Android/data` directory (which newer
+  Android versions often deny to other apps/Shizuku helpers).
 - **"Open with" support**: firmware files handed over by a file
   manager (`.epk`, `.pkg`, `.upg`, `.bin`, `.gz`, `.squashfs`, `.sym`)
   open directly in the app.
