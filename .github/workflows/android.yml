@@ -42,7 +42,9 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018 cmake;3.22.1'
       - name: Build debug and release APKs
         working-directory: android
-        run: ./gradlew assembleDebug assembleRelease --stacktrace 2>&1 | tee build.log
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug assembleRelease --stacktrace 2>&1 | tee build.log
       - name: Show build errors in job summary
         if: failure()
         working-directory: android
