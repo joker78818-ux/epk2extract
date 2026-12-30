@@ -53,6 +53,8 @@
 
 #    if defined(__CYGWIN__) || defined(__APPLE__)
 #        define FNM_EXTMATCH  (1 << 5)
+#    elif defined(__ANDROID__)
+#        define FNM_EXTMATCH  0	/* Bionic fnmatch has no extglob support */
 #    endif
 
 #    if !defined(linux) && !defined(__CYGWIN__)
