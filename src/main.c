@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <libgen.h>
 #include <getopt.h>
+#include <sys/stat.h>
 #ifdef __CYGWIN__
 #    include <sys/cygwin.h>
 #endif
@@ -49,6 +50,17 @@ static int print_usage(void);
 config_opts_t config_opts;
 
 int handle_file(char *file, config_opts_t *config_opts) {
+	/* Empty (or unreadable) inputs cannot match any known format and
+	 * several detectors assume a non-empty mapping; reject them here
+	 * instead of dereferencing a zero-length mmap. */
+	{
+		struct stat st;
+		if (stat(file, &st) != 0 || st.st_size == 0) {
+			printf("Input file is empty or unreadable: %s\n", file);
+			return EXIT_FAILURE;
+		}
+	}
+
 	char *dest_dir = config_opts->dest_dir;
 	char *file_name = my_basename(file);
 
@@ -213,6 +225,10 @@ int handle_file(char *file, config_opts_t *config_opts) {
 	return result;
 }
 
+/* The Android app and the host test harness link handle_file()
+ * directly and provide their own entry points, so the CLI main() is
+ * only built for the desktop executable. */
+#ifndef EPK2EXTRACT_LIBRARY
 int main(int argc, char *argv[]) {
 	printf("\nLG Electronics digital TV firmware package (EPK) extractor version 4.8 (http://openlgtv.org.ru)\n\n");
 	if (argc < 2) {
@@ -323,3 +339,4 @@ static int print_usage(void) {
 	printf("  -n : no automatic unsquashfs\n\n");
 	return err_ret(NULL);
 }
+#endif /* !EPK2EXTRACT_LIBRARY */

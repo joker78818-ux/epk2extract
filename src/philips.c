@@ -19,6 +19,10 @@ MFILE *is_philips_fusion1(const char *filename){
 		if(!mf){
 			err_exit("mfopen failed for %s\n", filename);
 		}
+		if(msize(mf) < strlen(PHILIPS_FUSION1_MAGIC)){
+			mclose(mf);
+			return NULL;
+		}
 		uint8_t *data = mdata(mf, uint8_t);
 		if(!memcmp(data, PHILIPS_FUSION1_MAGIC, strlen(PHILIPS_FUSION1_MAGIC))){
 			return mf;

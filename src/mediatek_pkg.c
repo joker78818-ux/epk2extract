@@ -103,6 +103,14 @@ MFILE *is_mtk_pkg(const char *pkgfile){
 		err_exit("Cannot open file %s\n", pkgfile);
 	}
 
+	/* Too small to contain even a Philips-shifted UPG header. This
+	 * also covers empty files, for which mopen() leaves the mapping
+	 * pointer NULL instead of mapping anything. */
+	if(msize(mf) < (UPG_HEADER_SIZE + PHILIPS_HEADER_SIZE)){
+		mclose(mf);
+		return NULL;
+	}
+
 	uint8_t *data = mdata(mf, uint8_t);
 	void *decryptedHeader = NULL;
 	KeyPair *headerKey = NULL;
@@ -130,6 +138,13 @@ MFILE *is_mtk_pkg(const char *pkgfile){
 	/* No AES key found to decrypt the header. Try to check if it's a MTK PKG anyways
 	 * This method can return false for valid packages as the order of partitions isn't fixed
 	 */
+
+	/* The partition-name probes below read at fixed offsets; make
+	 * sure the file is large enough for the furthest one. */
+	if(msize(mf) < (SIZEOF_THOMPSON_HEADER + 4)){
+		mclose(mf);
+		return NULL;
+	}
 
 	/* First pak doesn't have extended fields */
 	struct mtkpkg *firstPak = (struct mtkpkg *)(data + sizeof(struct mtkupg_header));

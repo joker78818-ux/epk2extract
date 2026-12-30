@@ -1,0 +1,51 @@
+name: Android
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  host-tests:
+    name: Host engine tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install zlib development headers
+        run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
+      - name: Build engine + tests
+        run: |
+          cmake -S tests -B build_tests
+          cmake --build build_tests -j4
+      - name: Unit tests
+        run: ./build_tests/unit_test
+      - name: JNI bridge smoke test
+        run: cd build_tests && ctest --output-on-failure -R jni_smoke_test
+      - name: Integration tests
+        run: |
+          python3 tests/make_fixtures.py
+          python3 tests/integration_test.py build_tests
+
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018 cmake;3.22.1'
+      - name: Build debug and release APKs
+        working-directory: android
+        run: ./gradlew assembleDebug assembleRelease --stacktrace
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: epk2extract-apks
+          path: android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error

@@ -39,25 +39,26 @@ bool isFileEPK1(const char *epk_file) {
 }
 
 void printHeaderInfo(struct epk1Header_t *epakHeader) {
-	printf("\nFirmware otaID: %s\n", epakHeader->otaID);
+	printf("\nFirmware otaID: %.*s\n", (int)sizeof(epakHeader->otaID), (char *)epakHeader->otaID);
 	printf("Firmware version: " EPKV1_VERSION_FORMAT "\n", epakHeader->fwVer[2], epakHeader->fwVer[1], epakHeader->fwVer[0]);
 	printf("PAK count: %d\n", epakHeader->pakCount);
 	printf("PAKs total size: %d\n", epakHeader->fileSize);
 }
 
 void printNewHeaderInfo(struct epk1NewHeader_t *epakHeader) {
-	printf("\nFirmware otaID: %s\n", epakHeader->otaID);
+	printf("\nFirmware otaID: %.*s\n", (int)sizeof(epakHeader->otaID), (char *)epakHeader->otaID);
 	printf("Firmware version: " EPKV1_VERSION_FORMAT "\n", epakHeader->fwVer[2], epakHeader->fwVer[1], epakHeader->fwVer[0]);
 	printf("PAK count: %d\n", epakHeader->pakCount);
 	printf("PAKs total size: %d\n", epakHeader->fileSize);
 }
 
-void constructVerString(char *fw_version, struct epk1Header_t *epakHeader) {
-	sprintf(fw_version, EPKV1_VERSION_FORMAT "-%s", epakHeader->fwVer[2], epakHeader->fwVer[1], epakHeader->fwVer[0], epakHeader->otaID);
+void constructVerString(char *fw_version, size_t fw_version_size, struct epk1Header_t *epakHeader) {
+	/* otaID is a fixed 32-byte field and may not be NUL-terminated. */
+	snprintf(fw_version, fw_version_size, EPKV1_VERSION_FORMAT "-%.*s", epakHeader->fwVer[2], epakHeader->fwVer[1], epakHeader->fwVer[0], (int)sizeof(epakHeader->otaID), (char *)epakHeader->otaID);
 }
 
-void constructNewVerString(char *fw_version, struct epk1NewHeader_t *epakHeader) {
-	sprintf(fw_version, EPKV1_VERSION_FORMAT "-%s", epakHeader->fwVer[2], epakHeader->fwVer[1], epakHeader->fwVer[0], epakHeader->otaID);
+void constructNewVerString(char *fw_version, size_t fw_version_size, struct epk1NewHeader_t *epakHeader) {
+	snprintf(fw_version, fw_version_size, EPKV1_VERSION_FORMAT "-%.*s", epakHeader->fwVer[2], epakHeader->fwVer[1], epakHeader->fwVer[0], (int)sizeof(epakHeader->otaID), (char *)epakHeader->otaID);
 }
 
 void extract_epk1_file(const char *epk_file, config_opts_t *config_opts) {
@@ -79,7 +80,8 @@ void extract_epk1_file(const char *epk_file, config_opts_t *config_opts) {
 		err_exit("\nCannot mmap input file (%s). Aborting\n\n", strerror(errno));
 	}
 
-	char verString[12];
+	/* "255.255.255" (11) + '-' + otaID[32] + NUL = 45; 48 gives slack. */
+	char verString[48];
 	int index;
 	uint32_t pakcount = ((struct epk1Header_t *)buffer)->pakCount;
 	if (pakcount >> 8 != 0) {
@@ -102,7 +104,7 @@ void extract_epk1_file(const char *epk_file, config_opts_t *config_opts) {
 			printf("Note: Padding byte is not zero (0x%" PRIx8 ")!\n", fwVer->pad);
 		}
 
-		sprintf(verString, EPKV1_VERSION_FORMAT, fwVer->major, fwVer->minor1, fwVer->minor2);
+		snprintf(verString, sizeof(verString), EPKV1_VERSION_FORMAT, fwVer->major, fwVer->minor1, fwVer->minor2);
 		printf("Firmware version: %s\n", verString);
 		printf("PAK count: %d\n", epakHeader->pakCount);
 		printf("PAKs total size: %d\n", epakHeader->fileSize);
@@ -168,7 +170,7 @@ void extract_epk1_file(const char *epk_file, config_opts_t *config_opts) {
 		printf("\nFirmware type is EPK1...\n");
 		struct epk1Header_t *epakHeader = (struct epk1Header_t *)buffer;
 		printHeaderInfo(epakHeader);
-		constructVerString(verString, epakHeader);
+		constructVerString(verString, sizeof(verString), epakHeader);
 		asprintf_inplace(&config_opts->dest_dir, "%s/%s", config_opts->dest_dir, verString);
 		createFolder(config_opts->dest_dir);
 
@@ -205,7 +207,7 @@ void extract_epk1_file(const char *epk_file, config_opts_t *config_opts) {
 		printf("\nFirmware type is EPK1(new)...\n");
 		struct epk1NewHeader_t *epakHeader = (struct epk1NewHeader_t *)(buffer);
 		printNewHeaderInfo(epakHeader);
-		constructNewVerString(verString, epakHeader);
+		constructNewVerString(verString, sizeof(verString), epakHeader);
 		asprintf_inplace(&config_opts->dest_dir, "%s/%s", config_opts->dest_dir, verString);
 		createFolder(config_opts->dest_dir);
 
