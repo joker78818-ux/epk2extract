@@ -556,10 +556,20 @@ char *file_uncompress_origname(char *infile, char *path) {
 	char c;
 	do {
 		c = getc(in);
+		if (c == EOF) {
+			printf("Truncated gzip header in %s\n", infile);
+			fclose(in);
+			exit(1);
+		}
 		len++;
-	} while (c != '\x00');		//calculate string length
+	} while (c != '\x00');		//calculate string length (incl. NUL)
 	char *dest = malloc(len + strlen(path));	//allocate space for path+name
-	memset(dest, 0x0, strlen(dest));
+	if (dest == NULL) {
+		printf("Out of memory\n");
+		fclose(in);
+		exit(1);
+	}
+	memset(dest, 0x0, len + strlen(path));
 	filename = malloc(len);		//allocate space for name
 	fseek(in, 10, SEEK_SET);
 	fread(filename, 1, len, in);	//read filename
@@ -570,7 +580,7 @@ char *file_uncompress_origname(char *infile, char *path) {
 	strcat(dest, filename);
 
 	gzin = gzopen(infile, "rb");
-	if (in == NULL) {
+	if (gzin == NULL) {
 		fprintf(stderr, "%s: can't gzopen %s\n", prog, infile);
 		exit(1);
 	}

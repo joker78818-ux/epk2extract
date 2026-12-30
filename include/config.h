@@ -21,7 +21,7 @@ extern config_opts_t config_opts;
 
 #    if defined(__APPLE__)
 #        include <sys/syslimits.h>
-#    elif defined(__CYGWIN__)
+#    elif defined(__CYGWIN__) || defined(__ANDROID__)
 #        include <limits.h>
 #    else
 #        include <linux/limits.h>

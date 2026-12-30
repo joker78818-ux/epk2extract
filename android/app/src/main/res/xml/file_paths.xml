@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Extraction output lives under EPK2Extract/ in both roots
+         (app-specific external storage, with internal storage as
+         fallback when external files dir is unavailable). -->
+    <external-files-path name="output_external" path="EPK2Extract/" />
+    <files-path name="output_internal" path="EPK2Extract/" />
+</paths>
